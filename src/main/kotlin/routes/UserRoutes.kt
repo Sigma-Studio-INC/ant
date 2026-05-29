@@ -7,15 +7,21 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.plugins.origin
-import io.ktor.server.request.receive
+import io.ktor.server.request.receiveText
 import io.ktor.server.request.userAgent
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
+
+private val routeLog = LoggerFactory.getLogger("com.example.routes.UserRoutes")
+private val lenientJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
-private data class SignInRequest(val device_id: String)
+private data class SignInRequest(val device_id: String? = null)
 
 @Serializable
 private data class SignInResponse(
@@ -36,8 +42,21 @@ fun Route.userRoutes(signInUseCase: SignInUseCase) {
     authenticate("ugs") {
         post("/user") {
             val token = call.principal<UgsPrincipal>()!!.token
-            val req = call.receive<SignInRequest>()
-            if (req.device_id.isBlank()) {
+
+            val rawBody = call.receiveText()
+            routeLog.info("POST /user body=<{}>  length={}", rawBody, rawBody.length)
+
+            val req = try {
+                lenientJson.decodeFromString(SignInRequest.serializer(), rawBody)
+            } catch (e: SerializationException) {
+                routeLog.warn("POST /user body parse fail: {}", e.message)
+                call.respond(HttpStatusCode.BadRequest,  ErrorResponse("invalid json body: ${e.message}"))
+                return@post
+            }
+
+            val deviceId = req.device_id
+            if (deviceId.isNullOrBlank()) {
+                routeLog.warn("POST /user device_id missing/blank in body=<{}>", rawBody)
                 call.respond(HttpStatusCode.BadRequest, ErrorResponse("device_id required"))
                 return@post
             }
@@ -45,24 +64,20 @@ fun Route.userRoutes(signInUseCase: SignInUseCase) {
             val userAgent = call.request.userAgent()
             val ip = clientIp(call.request.headers["X-Forwarded-For"], call.request.origin.remoteHost)
 
-            try {
-                val result = signInUseCase.signIn(token, req.device_id, userAgent, ip)
-                call.respond(
-                    HttpStatusCode.OK,
-                    SignInResponse(
-                        userId = result.userId.toString(),
-                        isNew = result.isNew,
-                        nickname = result.nickname,
-                        accessToken = result.tokens.accessToken,
-                        accessExpiresAt = result.tokens.accessExpiresAt.toString(),
-                        refreshToken = result.tokens.refreshToken,
-                        refreshExpiresAt = result.tokens.refreshExpiresAt.toString(),
-                        replacedOtherDevice = result.replacedOtherDevice,
-                    ),
-                )
-            } catch (e: JtiAlreadyConsumedException) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("TOKEN_REPLAYED"))
-            }
+            val result = signInUseCase.signIn(token, deviceId, userAgent, ip)
+            call.respond(
+                HttpStatusCode.OK,
+                SignInResponse(
+                    userId = result.userId.toString(),
+                    isNew = result.isNew,
+                    nickname = result.nickname,
+                    accessToken = result.tokens.accessToken,
+                    accessExpiresAt = result.tokens.accessExpiresAt.toString(),
+                    refreshToken = result.tokens.refreshToken,
+                    refreshExpiresAt = result.tokens.refreshExpiresAt.toString(),
+                    replacedOtherDevice = result.replacedOtherDevice,
+                ),
+            )
         }
     }
 }

@@ -37,7 +37,6 @@ class SignInUseCase(
 
             val replacedOtherDevice =
                 sessionRepository.revokeActiveForUser(cfg, user.userId, deviceId)
-
             val now = Instant.now(clock)
             val refreshToken = refreshTokenGenerator.newToken()
             val refreshExpiresAt = now.plusSeconds(refreshTtlSeconds)
@@ -53,7 +52,7 @@ class SignInUseCase(
                     issuedAt = now,
                     refreshExpiresAt = refreshExpiresAt,
                     userAgent = userAgent,
-                    ip = ip,
+                    ip = ip
                 ),
             )
 

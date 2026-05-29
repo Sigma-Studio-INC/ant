@@ -17,4 +17,6 @@ class RefreshTokenGenerator(
         val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
         return digest.joinToString(separator = "") { "%02x".format(it) }
     }
+
 }
+

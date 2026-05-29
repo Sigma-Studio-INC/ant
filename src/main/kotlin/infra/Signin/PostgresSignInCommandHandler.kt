@@ -9,6 +9,8 @@ import org.jooq.Configuration
 import org.jooq.impl.DSL
 import java.util.UUID
 
+private const val PROVIDER_UNITY_UGS = "unity_ugs"
+
 class PostgresSignInCommandHandler(
     private val uuidV7Generator: UuidV7Generator,
     private val nicknameGenerator: NicknameGenerator,
@@ -16,41 +18,52 @@ class PostgresSignInCommandHandler(
     override fun execute(cfg: Configuration, command: SignInUserCommand): SignInUserResult {
         val ctx = DSL.using(cfg)
 
-        val idF = DSL.field("id", UUID::class.java)
-        val ugsSubF = DSL.field("ugs_sub", String::class.java)
-        val nicknameF = DSL.field("nickname", String::class.java)
+        val identitiesTable = DSL.table("user_identities")
+        val profilesTable = DSL.table("user_profiles")
         val usersTable = DSL.table("users")
 
-        val proposedId = uuidV7Generator.next()
-        val proposedNickname = nicknameGenerator.fromUgsSub(command.ugsSub)
+        val providerF = DSL.field("provider", String::class.java)
+        val providerSubjectF = DSL.field("provider_subject", String::class.java)
+        val userIdF = DSL.field("user_id", UUID::class.java)
+        val idF = DSL.field("id", UUID::class.java)
+        val nicknameF = DSL.field("nickname", String::class.java)
 
-        val inserted = ctx
-            .insertInto(usersTable)
-            .columns(idF, ugsSubF, nicknameF)
-            .values(proposedId, command.ugsSub, proposedNickname)
-            .onConflict(ugsSubF)
-            .doNothing()
-            .returning(idF, nicknameF)
+        val existingUserId = ctx
+            .select(userIdF)
+            .from(identitiesTable)
+            .where(providerF.eq(PROVIDER_UNITY_UGS).and(providerSubjectF.eq(command.ugsSub)))
             .fetchOne()
+            ?.get(userIdF)
 
-        if (inserted != null) {
-            return SignInUserResult(
-                userId = inserted.get(idF),
-                nickname = inserted.get(nicknameF),
-                isNew = true,
-            )
+        if (existingUserId != null) {
+            val nickname = ctx
+                .select(nicknameF)
+                .from(profilesTable)
+                .where(userIdF.eq(existingUserId))
+                .fetchOne()!!
+                .get(nicknameF)
+
+            return SignInUserResult(userId = existingUserId, nickname = nickname, isNew = false)
         }
 
-        val existing = ctx
-            .select(idF, nicknameF)
-            .from(usersTable)
-            .where(ugsSubF.eq(command.ugsSub))
-            .fetchOne()!!
+        val newUserId = uuidV7Generator.next()
+        val nickname = nicknameGenerator.fromUgsSub(command.ugsSub)
 
-        return SignInUserResult(
-            userId = existing.get(idF),
-            nickname = existing.get(nicknameF),
-            isNew = false,
-        )
+        ctx.insertInto(usersTable)
+            .set(idF, newUserId)
+            .execute()
+
+        ctx.insertInto(identitiesTable)
+            .set(providerF, PROVIDER_UNITY_UGS)
+            .set(providerSubjectF, command.ugsSub)
+            .set(userIdF, newUserId)
+            .execute()
+
+        ctx.insertInto(profilesTable)
+            .set(userIdF, newUserId)
+            .set(nicknameF, nickname)
+            .execute()
+
+        return SignInUserResult(userId = newUserId, nickname = nickname, isNew = true)
     }
 }

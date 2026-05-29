@@ -6,3 +6,4 @@ import java.time.Instant
 interface IConsumedJtiRepository {
     fun consume(cfg: Configuration, jti: String, sub: String, expiresAt: Instant)
 }
+

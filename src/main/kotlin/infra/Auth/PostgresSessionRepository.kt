@@ -55,7 +55,7 @@ class PostgresSessionRepository : ISessionRepository {
             .execute()
     }
 
-    override fun findActive(cfg: Configuration, sessionId: UUID): Session? {
+    override fun findActive( cfg: Configuration, sessionId: UUID): Session? {
         val idF = DSL.field("id", UUID::class.java)
         val userIdF = DSL.field("user_id", UUID::class.java)
         val deviceIdF = DSL.field("device_id", String::class.java)
@@ -66,7 +66,6 @@ class PostgresSessionRepository : ISessionRepository {
         val lastSeenAtF = DSL.field("last_seen_at", OffsetDateTime::class.java)
         val revokedAtF = DSL.field("revoked_at", OffsetDateTime::class.java)
         val revokedReasonF = DSL.field("revoked_reason", String::class.java)
-
 
         return DSL.using(cfg)
             .select(idF, userIdF, deviceIdF, refreshHashF, prevHashF, issuedAtF,

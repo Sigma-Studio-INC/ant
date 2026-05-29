@@ -42,7 +42,7 @@ fun Application.configureUgsAuthentication(
                 val provider = cred.payload.getClaim("sign_in_provider").asString()
                 ugsAuthLog.info(
                     "UGS token entered validate(): iss={} aud={} token_type={} provider={} sub={} jti={}",
-                    tokenIss, tokenAud, tokenType, provider, cred.payload.subject, cred.payload.id
+                    tokenIss, tokenAud, tokenType, provider, cred.payload.subject, cred.payload.id,
                 )
 
                 val input = UgsClaimsInput(
@@ -50,7 +50,7 @@ fun Application.configureUgsAuthentication(
                     jti = cred.payload.id,
                     expiresAt = cred.payload.expiresAt?.toInstant(),
                     issuedAt = cred.payload.issuedAt?.toInstant(),
-                    signInProvider = provider,
+                    signInProvider =     provider,
                 )
                 validator.validate(input)?.let { UgsPrincipal(it) }
             }
@@ -76,6 +76,7 @@ fun Application.configureAppAuthentication(
                 val sid = cred.payload.getClaim("sid").asString() ?: return@validate null
                 val userId = runCatching { UUID.fromString(sub) }.getOrNull() ?: return@validate null
                 val sessionId = runCatching { UUID.fromString(sid) }.getOrNull() ?: return@validate null
+
 
                 val session = sessionRepository.findActive(dsl.configuration(), sessionId)
                     ?: return@validate null
