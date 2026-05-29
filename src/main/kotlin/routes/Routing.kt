@@ -6,7 +6,6 @@ import io.ktor.server.routing.routing
 
 fun Application.configureRouting(useCases: UseCaseContainer) {
     routing {
-        healthRoutes()
         userRoutes(useCases.signInUseCase)
     }
 }

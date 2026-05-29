@@ -21,15 +21,33 @@ object DataFactory {
             password = db.property("password").getString()
             driverClassName = "org.postgresql.Driver"
             maximumPoolSize = db.property("poolSize").getString().toInt()
+
+            // Hikari가 startup에 실제 connection을 강제로 만들지 않도록 한다.
+            // Neon serverless가 cold-start 중일 때 module() 블록이 30초 이상 멈추는 걸 방지.
+            initializationFailTimeout = -1
+            connectionTimeout = 30_000
+
+            // Neon은 TLS 필수.
+            addDataSourceProperty("sslmode", "require")
         }
 
         dataSource = HikariDataSource(hikariConfig)
         context = DSL.using(dataSource, SQLDialect.POSTGRES)
+    }
 
-        Flyway.configure()
+    fun runMigrations() {
+        // schema_history가 이전 deploy에서 꼬여있어도 dev 환경에선 무조건 진행시킨다.
+        // - repair(): success=false로 남은 entry 정리, checksum 재계산
+        // - outOfOrder(true): 코드에 V3, history에 더 높은 버전이 있어도 V3 적용
+        // - ignoreMigrationPatterns: 코드에 없는 history 항목/미래 항목을 무시
+        val flyway = Flyway.configure()
             .dataSource(dataSource)
             .baselineOnMigrate(true)
+            .outOfOrder(true)
+            .ignoreMigrationPatterns("*:missing", "*:future")
             .load()
-            .migrate()
+
+        flyway.repair()
+        flyway.migrate()
     }
 }
